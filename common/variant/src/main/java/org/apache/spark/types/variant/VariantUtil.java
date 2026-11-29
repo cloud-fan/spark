@@ -717,6 +717,15 @@ public class VariantUtil {
     return Arrays.compareUnsigned(left, right);
   }
 
+  // Return where the dictionary strings start: after the header byte, the dictionary size, and
+  // `numKeys + 1` offsets. Throw `MALFORMED_VARIANT` if that is past the end of the metadata, so
+  // on return all offsets are in bounds.
+  static int getMetadataStringStart(byte[] metadata, int numKeys, int offsetSize) {
+    long stringStart = 1L + (numKeys + 2L) * offsetSize;
+    if (stringStart > metadata.length) throw malformedVariant();
+    return (int) stringStart;
+  }
+
   // Get a key at `id` in the variant metadata.
   // Throw `MALFORMED_VARIANT` if the variant is malformed. An out-of-bound `id` is also considered
   // a malformed variant because it is read from the corresponding variant value.
@@ -727,9 +736,7 @@ public class VariantUtil {
     int offsetSize = ((metadata[0] >> 6) & 0x3) + 1;
     int dictSize = readUnsigned(metadata, 1, offsetSize);
     if (id >= dictSize) throw malformedVariant();
-    // There are a header byte, a `dictSize` with `offsetSize` bytes, and `(dictSize + 1)` offsets
-    // before the string data.
-    int stringStart = 1 + (dictSize + 2) * offsetSize;
+    int stringStart = getMetadataStringStart(metadata, dictSize, offsetSize);
     int offset = readUnsigned(metadata, 1 + (id + 1) * offsetSize, offsetSize);
     int nextOffset = readUnsigned(metadata, 1 + (id + 2) * offsetSize, offsetSize);
     if (offset > nextOffset) throw malformedVariant();
